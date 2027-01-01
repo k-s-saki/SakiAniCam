@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rhino と UI に依存しない計算だけを置く。RhinoCommon を参照しない。 -->
+</Project>

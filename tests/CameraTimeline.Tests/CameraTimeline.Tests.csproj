@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 外部パッケージなしのコンソールアプリ。dotnet run で実行し、失敗があれば終了コード1。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CameraTimeline.Core\CameraTimeline.Core.csproj" />
+    <Compile Include="..\..\samples\SampleCrank\CrankMath.cs" Link="CrankMath.cs" />
+  </ItemGroup>
+</Project>

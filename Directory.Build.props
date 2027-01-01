@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <!-- Rhino 8 の最初の正式版に合わせる。上げると古い SR で読み込めなくなるので、必要な API があるときだけ変える。 -->
+    <RhinoCommonVersion>8.0.23304.9001</RhinoCommonVersion>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>カメラタイムライン</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#dde0e3}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+input[type=range]{accent-color:#b93a08}
+input[type=checkbox]{accent-color:#b93a08;width:18px;height:18px;margin:0}
+canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:grab}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px; background: #dde0e3; color: #1f2428; font-family: 'IBM Plex Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums">
+  <h1 style="margin: 0; font-size: 15px; font-weight: 600">カメラタイムライン</h1>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch">
+    <section style="flex: 20 1 340px; min-width: 0; background: #f6f7f8; border: 1px solid #b4bac0">
+      <div style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">作業用ビュー</h2>
+        <span style="color: #545c64; font-size: 13px">ドラッグで視点を回転</span>
+      </div>
+      <canvas ref="{{ workRef }}" width="1280" height="720" role="img" aria-label="クランク機構とカメラの軌道を外から見たビュー" onPointerDown="{{ workDown }}" onPointerMove="{{ workMove }}" onPointerUp="{{ dragEnd }}"></canvas>
+      <div style="display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 12px; font-size: 13px; color: #3c444c">
+        <span><span aria-hidden="true" style="display: inline-block; width: 18px; border-top: 3px solid #1d4ed8; vertical-align: middle; margin-right: 6px"></span>カメラの軌道とキー（点は5フレームごと）</span>
+        <span><span aria-hidden="true" style="display: inline-block; width: 18px; border-top: 3px solid #b93a08; vertical-align: middle; margin-right: 6px"></span>現在のカメラ</span>
+      </div>
+    </section>
+
+    <section style="flex: 20 1 340px; min-width: 0; background: #f6f7f8; border: 1px solid #b4bac0">
+      <div style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">カメラビュー</h2>
+        <span style="color: #545c64; font-size: 13px">ドラッグで構図を変更</span>
+      </div>
+      <canvas ref="{{ camRef }}" width="1280" height="720" role="img" aria-label="動画に写る画面" onPointerDown="{{ camDown }}" onPointerMove="{{ camMove }}" onPointerUp="{{ dragEnd }}"></canvas>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; padding: 8px 12px; font-size: 13px">
+        <span role="status" style="font-weight: 600; color: {{ statusColor }}">{{ status }}</span>
+        <label style="display: flex; align-items: center; gap: 7px"><input type="checkbox" checked="{{ overlay }}" onChange="{{ toggleOverlay }}">動画に情報を重ねる</label>
+      </div>
+    </section>
+
+    <section style="flex: 1 1 260px; max-width: 100%; box-sizing: border-box; background: #f6f7f8; border: 1px solid #b4bac0; padding: 7px 14px 12px; display: flex; flex-direction: column; gap: 9px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600">カメラの設定</h2>
+      <label style="display: grid; grid-template-columns: 1fr auto; font-size: 13px"><span>レンズ長</span><span>{{ lensText }}</span><input type="range" min="18" max="120" step="1" value="{{ lens }}" onChange="{{ setLens }}" style="grid-column: 1 / -1; width: 100%; margin: 3px 0 0"></label>
+      <label style="display: grid; grid-template-columns: 1fr auto; font-size: 13px"><span>注視点までの距離</span><span>{{ distText }}</span><input type="range" min="4" max="24" step="0.1" value="{{ dist }}" onChange="{{ setDist }}" style="grid-column: 1 / -1; width: 100%; margin: 3px 0 0"></label>
+      <label style="display: grid; grid-template-columns: 1fr auto; font-size: 13px"><span>傾き</span><span>{{ rollText }}</span><input type="range" min="-45" max="45" step="1" value="{{ roll }}" onChange="{{ setRoll }}" style="grid-column: 1 / -1; width: 100%; margin: 3px 0 0"></label>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px">
+        <sc-for list="{{ coords }}" as="c" hint-placeholder-count="6">
+          <label style="font-size: 12px; color: #3c444c">{{ c.label }}<input type="number" step="0.1" value="{{ c.value }}" onChange="{{ c.set }}" style="width: 100%; box-sizing: border-box; height: 32px; padding: 0 6px; border: 1px solid #89929a; background: #ffffff; font-size: 13px; color: #1f2428"></label>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <section style="background: #f6f7f8; border: 1px solid #b4bac0; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0">タイムライン</h2>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+      <button type="button" onClick="{{ prevKey }}" aria-label="前のキーへ" style="width: 44px; height: 44px; padding: 0; border: 1px solid #89929a; background: #ffffff"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3v12M14 3 7 9l7 6z"></path></svg></button>
+      <button type="button" onClick="{{ togglePlay }}" style="min-width: 76px; height: 44px; padding: 0 16px; border: 1px solid #1f2428; background: #1f2428; color: #ffffff; font-weight: 600">{{ playText }}</button>
+      <button type="button" onClick="{{ nextKey }}" aria-label="次のキーへ" style="width: 44px; height: 44px; padding: 0; border: 1px solid #89929a; background: #ffffff"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3v12M4 3l7 6-7 6z"></path></svg></button>
+      <label style="display: flex; align-items: center; gap: 7px; margin: 0 10px 0 6px">フレーム<input type="number" min="0" max="180" value="{{ frame }}" onChange="{{ setFrame }}" style="width: 68px; height: 42px; box-sizing: border-box; padding: 0 8px; border: 1px solid #89929a; background: #ffffff"><span style="min-width: 62px">{{ secText }}</span></label>
+      <button type="button" onClick="{{ putKey }}" style="height: 44px; padding: 0 18px; border: 1px solid #b93a08; background: #b93a08; color: #ffffff; font-weight: 600">{{ keyText }}</button>
+      <button type="button" onClick="{{ dupKey }}" disabled="{{ noSel }}" style="height: 44px; padding: 0 14px; border: 1px solid #89929a; background: #ffffff">複製</button>
+      <button type="button" onClick="{{ delKey }}" disabled="{{ noDel }}" style="height: 44px; padding: 0 14px; border: 1px solid #89929a; background: #ffffff">削除</button>
+      <button type="button" onClick="{{ undo }}" disabled="{{ noUndo }}" style="height: 44px; padding: 0 14px; border: 1px solid #89929a; background: #ffffff">元に戻す</button>
+      <label style="display: flex; align-items: center; gap: 7px; height: 44px; margin-left: 6px"><input type="checkbox" checked="{{ auto }}" onChange="{{ toggleAuto }}">自動キー</label>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto">
+        <label style="display: flex; align-items: center; gap: 7px">画質<select value="{{ quality }}" onChange="{{ setQuality }}" style="height: 44px; padding: 0 8px; border: 1px solid #89929a; background: #ffffff"><option value="draft">下書き 960×540</option><option value="hd">確認用 1920×1080</option></select></label>
+        <button type="button" onClick="{{ exportVideo }}" style="min-width: 148px; height: 44px; padding: 0 16px; border: 1px solid #1f2428; background: #ffffff; font-weight: 600">{{ exportText }}</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 30px">
+      <label style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600">{{ smTitle }}</span><select aria-label="滑らかさを指定する項目" value="{{ chan }}" onChange="{{ setChan }}" style="height: 44px; padding: 0 8px; border: 1px solid #89929a; background: #ffffff"><option value="all">すべての項目</option><option value="pos">位置</option><option value="tgt">向き（注視点）</option><option value="roll">傾き</option><option value="lens">レンズ長</option></select></label>
+      <fieldset style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0">
+        <legend style="float: left; padding: 0; font-weight: 600">キーの前</legend>
+        <select aria-label="キーの前の変化" value="{{ InType }}" onChange="{{ setInType }}" disabled="{{ noIn }}" style="height: 44px; padding: 0 8px; border: 1px solid #89929a; background: #ffffff">
+          <option value="" disabled="{{ true }}">{{ InBlank }}</option>
+          <option value="smooth">なめらかに通過</option>
+          <option value="stop">減速して止まる</option>
+          <option value="linear">一定の速さ</option>
+        </select>
+        <label style="display: flex; align-items: center; gap: 7px">強さ<input type="range" min="0" max="100" step="1" value="{{ InAmt }}" onChange="{{ setInAmt }}" disabled="{{ noInAmt }}" style="width: 120px; margin: 0"><span style="min-width: 42px">{{ InText }}</span></label>
+      </fieldset>
+      <fieldset style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0">
+        <legend style="float: left; padding: 0; font-weight: 600">キーの後</legend>
+        <select aria-label="キーの後の変化" value="{{ OutType }}" onChange="{{ setOutType }}" disabled="{{ noOut }}" style="height: 44px; padding: 0 8px; border: 1px solid #89929a; background: #ffffff">
+          <option value="" disabled="{{ true }}">{{ OutBlank }}</option>
+          <option value="smooth">なめらかに通過</option>
+          <option value="stop">減速して止まる</option>
+          <option value="linear">一定の速さ</option>
+        </select>
+        <label style="display: flex; align-items: center; gap: 7px">強さ<input type="range" min="0" max="100" step="1" value="{{ OutAmt }}" onChange="{{ setOutAmt }}" disabled="{{ noOutAmt }}" style="width: 120px; margin: 0"><span style="min-width: 42px">{{ OutText }}</span></label>
+      </fieldset>
+    </div>
+
+    <div style="display: flex; border: 1px solid #b4bac0; background: #ffffff">
+      <div style="flex: 0 0 108px; border-right: 1px solid #b4bac0; font-size: 13px">
+        <div style="height: 34px; padding: 0 10px; display: flex; align-items: center; color: #545c64">30 fps</div>
+        <div style="height: 56px; padding: 0 10px; display: flex; align-items: center; border-top: 1px solid #d5d9dd; font-weight: 600">カメラ</div>
+        <div style="height: 52px; padding: 0 10px; display: flex; align-items: center; border-top: 1px solid #d5d9dd; line-height: 1.35">{{ speedLabel }}</div>
+        <div style="height: 48px; padding: 0 10px; display: flex; align-items: center; border-top: 1px solid #d5d9dd; font-weight: 600">クランク見本</div>
+      </div>
+      <div onPointerDown="{{ scrubDown }}" onPointerMove="{{ scrubMove }}" onPointerUp="{{ dragEnd }}" style="flex: 1 1 0; min-width: 0; position: relative; padding: 0 20px; touch-action: none; cursor: ew-resize; user-select: none">
+        <div data-track="1" style="position: relative; height: 193px">
+          <sc-for list="{{ ticks }}" as="t" hint-placeholder-count="7">
+            <div style="position: absolute; top: 0; bottom: 0; left: {{ t.left }}; border-left: 1px solid #d5d9dd"><span style="position: absolute; left: {{ t.shift }}; top: 7px; font-size: 12px; color: #545c64; white-space: nowrap">{{ t.label }}</span></div>
+          </sc-for>
+          <div aria-hidden="true" style="position: absolute; left: -20px; right: -20px; top: 34px; border-top: 1px solid #d5d9dd"></div>
+          <div aria-hidden="true" style="position: absolute; left: -20px; right: -20px; top: 91px; border-top: 1px solid #d5d9dd"></div>
+          <canvas ref="{{ speedRef }}" width="1280" height="96" role="img" aria-label="変化の速さのグラフ" style="position: absolute; left: 0; top: 94px; width: 100%; height: 48px; aspect-ratio: auto; cursor: ew-resize; pointer-events: none"></canvas>
+          <div aria-hidden="true" style="position: absolute; left: -20px; right: -20px; top: 144px; border-top: 1px solid #d5d9dd"></div>
+          <div aria-hidden="true" style="position: absolute; top: 62px; height: 2px; left: {{ spanLeft }}; width: {{ spanWidth }}; background: #1d4ed8"></div>
+          <div style="position: absolute; left: 0; right: 0; top: 155px; height: 28px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; background: #d3dce3; color: #28333c; font-size: 12px; white-space: nowrap; overflow: hidden">他のプラグインが時刻に合わせて動作　回転角 {{ angle }}°</div>
+          <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{ playLeft }}; width: 2px; margin-left: -1px; background: #1f2428; pointer-events: none"><div style="position: absolute; top: 0; left: -6px; width: 14px; height: 10px; background: #1f2428; clip-path: polygon(0 0, 100% 0, 50% 100%)"></div></div>
+          <sc-for list="{{ keyItems }}" as="k" hint-placeholder-count="4">
+            <button type="button" aria-label="{{ k.aria }}" aria-pressed="{{ k.sel }}" onPointerDown="{{ k.down }}" onPointerMove="{{ k.move }}" onPointerUp="{{ dragEnd }}" onKeyDown="{{ k.key }}" onClick="{{ k.pick }}" style="position: absolute; left: {{ k.left }}; top: 38px; width: 32px; height: 50px; margin-left: -16px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none">
+              <span aria-hidden="true" style="position: absolute; left: 8px; top: 17px; width: 16px; height: 16px; box-sizing: border-box; transform: rotate(45deg); border: 2px solid {{ k.line }}; background: {{ k.fill }}"></span>
+              <span aria-hidden="true" style="position: absolute; left: 24px; top: 30px; font-size: 12px; font-weight: 600; color: {{ k.line }}">{{ k.no }}</span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":800}}'>
+const LAST = 180, FPS = 30;
+const add = (a, b, s = 1) => a.map((v, i) => v + b[i] * s);
+const sub = (a, b) => add(a, b, -1);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const unit = (a) => { const l = len(a) || 1; return a.map((v) => v / l); };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const CH = ['pos', 'tgt', 'roll', 'lens'], CHN = { all: 'すべて', pos: '位置', tgt: '向き', roll: '傾き', lens: 'レンズ長' };
+const arr = (v) => (Array.isArray(v) ? v : [v]);
+const side = (type = 'smooth', amt = 33) => ({ type, amt });
+const smooth = (i, o) => Object.fromEntries(CH.map((c) => [c, { In: i || side(), Out: o || side() }]));
+// 1区間を3次ベジェで補間する。強さ = 区間の長さに対するハンドルの長さ
+function camAt(keys, f) {
+  const n = keys.length, pick = (k) => ({ pos: k.pos, tgt: k.tgt, roll: k.roll, lens: k.lens });
+  if (f <= keys[0].f) return pick(keys[0]);
+  if (f >= keys[n - 1].f) return pick(keys[n - 1]);
+  let i = 0;
+  while (f >= keys[i + 1].f) i++;
+  const a = keys[i], b = keys[i + 1], d = b.f - a.f, x = (f - a.f) / d, p = keys[i - 1] || a, q = keys[i + 2] || b, out = {};
+  for (const c of CH) {
+    const so = a.sm[c].Out, si = b.sm[c].In, h0 = so.type === 'linear' ? 1 / 3 : so.amt / 100, h1 = si.type === 'linear' ? 1 / 3 : si.amt / 100;
+    let lo = 0, hi = 1, u = x;
+    for (let k = 0; k < 22; k++) { u = (lo + hi) / 2; const w = 1 - u; (3 * w * w * u * h0 + 3 * w * u * u * (1 - h1) + u ** 3 < x) ? (lo = u) : (hi = u); }
+    const A = arr(a[c]), B = arr(b[c]), P = arr(p[c]), Q = arr(q[c]), w = 1 - u;
+    const v = A.map((_, k) => {
+      const sec = B[k] - A[k], g0 = so.type === 'stop' ? 0 : so.type === 'linear' ? sec : (B[k] - P[k]) / (b.f - p.f) * d, g1 = si.type === 'stop' ? 0 : si.type === 'linear' ? sec : (Q[k] - A[k]) / (q.f - a.f) * d;
+      return w ** 3 * A[k] + 3 * w * w * u * (A[k] + g0 * h0) + 3 * w * u * u * (B[k] - g1 * h1) + u ** 3 * B[k];
+    });
+    out[c] = Array.isArray(a[c]) ? v : v[0];
+  }
+  return out;
+}
+function basis(c) {
+  const fw = unit(sub(c.tgt, c.pos)), r0 = unit(cross(fw, [0, 0, 1])), u0 = cross(r0, fw);
+  const t = c.roll * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+  return { fw, rt: add(r0.map((v) => v * cs), u0, sn), up: add(u0.map((v) => v * cs), r0, -sn) };
+}
+function projector(c) {
+  const b = basis(c), s = c.lens / 36 * 1280;
+  return (p) => {
+    const d = sub(p, c.pos), z = dot(d, b.fw);
+    return z < 0.15 ? null : [640 + dot(d, b.rt) / z * s, 360 - dot(d, b.up) / z * s, z];
+  };
+}
+function prism(ring, y0, y1, color) {
+  const n = ring.length, v = (p, y) => [p[0], y, p[1]];
+  const out = [{ pts: ring.map((p) => v(p, y0)), color }, { pts: ring.map((p) => v(p, y1)).reverse(), color }];
+  for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; out.push({ pts: [v(b, y0), v(a, y0), v(a, y1), v(b, y1)], color }); }
+  return out;
+}
+function bar(cx, cz, hx, hz, ang, y0, y1, color) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return prism([[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([x, z]) => [cx + x * c - z * s, cz + x * s + z * c]), y0, y1, color);
+}
+function disc(cx, cz, r, n, y0, y1, color, a0 = 0) {
+  return prism(Array.from({ length: n }, (_, i) => [cx + r * Math.cos(a0 + i / n * 2 * Math.PI), cz + r * Math.sin(a0 + i / n * 2 * Math.PI)]), y0, y1, color);
+}
+function scene(f) {
+  const a = f / 60 * 2 * Math.PI, R = 1.1, L = 3.6, px = R * Math.cos(a), pz = 3 + R * Math.sin(a), sx = px + Math.sqrt(L * L - (pz - 3) ** 2);
+  const base = bar(2.2, 0.2, 4.2, 0.2, 0, -1.5, 1.5, [150, 160, 168]);
+  const body = [
+    ...bar(0, 1.7, 0.35, 1.5, 0, 0.5, 0.9, [150, 160, 168]),
+    ...bar(3.7, 1.35, 1.7, 0.95, 0, -0.5, 0.5, [150, 160, 168]),
+    ...disc(0, 3, 1.55, 28, 0.05, 0.45, [92, 122, 145], a),
+    ...bar((px + sx) / 2, (pz + 3) / 2, L / 2, 0.17, Math.atan2(3 - pz, sx - px), -0.25, 0, [214, 168, 72]),
+    ...disc(px, pz, 0.26, 12, -0.4, -0.25, [70, 78, 86]),
+    ...bar(sx, 2.8, 0.6, 0.45, 0, -0.5, 0.5, [92, 122, 145]),
+  ];
+  return { base, body };
+}
+function paint(ctx, cam, f) {
+  const P = projector(cam);
+  ctx.fillStyle = '#e4e8eb'; ctx.fillRect(0, 0, 1280, 720);
+  ctx.strokeStyle = '#c3cad0'; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = -10; i <= 14; i += 2) for (let j = -10; j < 14; j++) for (const [s, e] of [[[i, j, 0], [i, j + 1, 0]], [[j, i, 0], [j + 1, i, 0]]]) {
+    const A = P(s), B = P(e); if (A && B) { ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }
+  }
+  ctx.stroke();
+  const light = unit([-0.4, -0.7, 1]), sc = scene(f);
+  for (const group of [sc.base, sc.body]) {
+    const faces = [];
+    for (const face of group) {
+      const p = face.pts, mid = p.reduce((s, v) => add(s, v, 1 / p.length), [0, 0, 0]);
+      const n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+      if (dot(n, sub(cam.pos, mid)) <= 0) continue;
+      const q = p.map(P); if (q.some((v) => !v)) continue;
+      const k = 0.72 + 0.34 * Math.max(0, dot(n, light));
+      faces.push({ q, z: len(sub(mid, cam.pos)), fill: `rgb(${face.color.map((c) => Math.min(255, Math.round(c * k))).join(',')})` });
+    }
+    faces.sort((a, b) => b.z - a.z);
+    for (const s of faces) {
+      ctx.beginPath(); s.q.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]))); ctx.closePath();
+      ctx.fillStyle = s.fill; ctx.fill(); ctx.strokeStyle = 'rgba(31,36,40,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+  return P;
+}
+const K = (f, pos, tgt, lens, sm, roll = 0) => ({ f, pos, tgt, lens, roll, sm });
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      frame: 60, sel: 60, live: null, auto: false, overlay: true, quality: 'draft', playing: false, exporting: false, hist: [], az: -62, el: 30, chan: 'all',
+      keys: [K(0, [-6, -9, 5.5], [2, 0, 2], 32, smooth(null, side('stop', 45))), K(60, [0.5, -9.5, 4.2], [1.9, 0, 2.3], 34, smooth()), K(120, [7.5, -6.5, 3.6], [2.6, 0, 2.6], 46, smooth()), K(165, [10, -2.5, 5.5], [2.4, 0, 2.2], 38, smooth(side('stop', 60)))],
+    };
+    this.workRef = { current: null }; this.camRef = { current: null }; this.speedRef = { current: null }; this.drag = null;
+  }
+  componentDidMount() { this.draw(); }
+  componentDidUpdate() { this.draw(); }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); }
+  cam() { return this.state.live || camAt(this.state.keys, this.state.frame); }
+  draw() {
+    const S = this.state, cam = this.cam(), w = this.workRef.current, c = this.camRef.current;
+    if (c) {
+      const x = c.getContext('2d'); paint(x, cam, S.frame);
+      if (S.overlay) {
+        const at = S.keys.findIndex((k) => k.f === S.frame);
+        x.fillStyle = 'rgba(31,36,40,.86)'; x.fillRect(24, 646, at >= 0 ? 318 : 222, 50);
+        x.fillStyle = '#fff'; x.font = '500 28px "IBM Plex Sans JP", sans-serif';
+        x.fillText(`${String(S.frame).padStart(4, '0')}　${(S.frame / FPS).toFixed(2)}秒${at >= 0 ? `　キー${at + 1}` : ''}`, 42, 681);
+      }
+    }
+    const g = this.speedRef.current;
+    if (g) {
+      const x = g.getContext('2d'), c = S.chan === 'all' ? 'pos' : S.chan, v = [];
+      for (let f = 0; f <= LAST; f++) v.push(len([...sub(arr(camAt(S.keys, Math.min(LAST, f + 0.5))[c]), arr(camAt(S.keys, Math.max(0, f - 0.5))[c])), 0, 0]));
+      const m = Math.max(...v, 1e-4); x.clearRect(0, 0, 1280, 96); x.beginPath(); x.moveTo(0, 92);
+      v.forEach((q, f) => x.lineTo(f / LAST * 1280, 92 - q / m * 80)); x.lineTo(1280, 92); x.closePath();
+      x.fillStyle = '#d7e0fa'; x.fill(); x.strokeStyle = '#1d4ed8'; x.lineWidth = 2.5; x.stroke();
+    }
+    if (w) {
+      const a = S.az * Math.PI / 180, e = S.el * Math.PI / 180, t = [2, -3.6, 1.8], r = 32;
+      const x = w.getContext('2d'), P = paint(x, { pos: add(t, [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)], r), tgt: t, roll: 0, lens: 46 }, S.frame);
+      const line = (pts, col, lw, dash = []) => { x.beginPath(); pts.map(P).forEach((v, i) => { if (v) (i ? x.lineTo(v[0], v[1]) : x.moveTo(v[0], v[1])); }); x.strokeStyle = col; x.lineWidth = lw; x.setLineDash(dash); x.stroke(); x.setLineDash([]); };
+      const body = (k, col, lw, d) => {
+        const b = basis(k), hw = d * 18 / k.lens, hh = hw * 9 / 16, m = add(k.pos, b.fw, d);
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => add(add(m, b.rt, i * hw), b.up, j * hh));
+        line([...q, q[0]], col, lw); q.forEach((v) => line([k.pos, v], col, lw));
+      };
+      const f0 = S.keys[0].f, f1 = S.keys[S.keys.length - 1].f, path = [];
+      for (let f = f0; f <= f1; f += 3) path.push(camAt(S.keys, f).pos);
+      path.push(S.keys[S.keys.length - 1].pos);
+      line(path, '#1d4ed8', 4);
+      x.fillStyle = '#1d4ed8'; for (let f = f0; f <= f1; f += 5) { const q = P(camAt(S.keys, f).pos); if (q) { x.beginPath(); x.arc(q[0], q[1], 4.5, 0, 7); x.fill(); } }
+      S.keys.forEach((k, i) => {
+        body(k, '#1d4ed8', 2, 1.3); const q = P(k.pos); if (!q) return;
+        x.fillStyle = '#1d4ed8'; x.beginPath(); x.arc(q[0], q[1], 8, 0, 7); x.fill();
+        x.font = '600 26px "IBM Plex Sans JP", sans-serif'; x.fillText(String(i + 1), q[0] - 8, q[1] - 16);
+      });
+      line([cam.pos, cam.tgt], '#b93a08', 2.5, [10, 8]); body(cam, '#b93a08', 4, 1.9);
+    }
+  }
+  stop(extra) { cancelAnimationFrame(this.raf); this.setState({ playing: false, exporting: false, ...extra }); }
+  go(f) { f = clamp(Math.round(f) || 0, 0, LAST); const k = this.state.keys.find((q) => q.f === f); this.stop({ frame: f, live: null, sel: k ? f : this.state.sel }); }
+  run(from, exporting) {
+    cancelAnimationFrame(this.raf); const t0 = performance.now(); this.setState({ playing: true, exporting, live: null, frame: from });
+    const tick = (now) => {
+      const f = from + Math.floor((now - t0) / 1000 * FPS);
+      if (f >= LAST) { this.stop({ frame: LAST }); return; }
+      if (f > this.state.frame) this.setState({ frame: f });
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+  save(keys, extra, tag) {
+    const S = this.state, now = Date.now(), same = tag && tag === this.tag && now - this.tagAt < 900;
+    this.tag = tag; this.tagAt = now;
+    this.setState({ keys: [...keys].sort((a, b) => a.f - b.f), hist: same ? S.hist : [...S.hist.slice(-40), S.keys], ...extra });
+  }
+  commit(cam, tag) {
+    const S = this.state, old = S.keys.find((k) => k.f === S.frame);
+    this.save([...S.keys.filter((k) => k.f !== S.frame), { ...cam, f: S.frame, sm: old ? old.sm : smooth() }], { live: null, sel: S.frame }, tag);
+  }
+  edit(cam) {
+    if (this.state.playing) this.stop();
+    if (this.state.auto) this.commit(cam, 'auto' + this.state.frame); else this.setState({ live: cam });
+  }
+  grab(e, d) { e.currentTarget.setPointerCapture(e.pointerId); this.drag = { x: e.clientX, y: e.clientY, w: e.currentTarget.getBoundingClientRect().width || 1, ...d }; }
+  frameFrom(e) { const t = e.currentTarget.closest('[data-track]') || e.currentTarget.querySelector('[data-track]'), r = t.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left) / r.width * LAST), 0, LAST); }
+  moveKey(from, to) {
+    const S = this.state; to = clamp(to, 0, LAST);
+    if (from === to || S.keys.some((k) => k.f === to)) return false;
+    this.save(S.keys.map((k) => (k.f === from ? { ...k, f: to } : k)), { sel: to, frame: to, live: null }, 'move'); return true;
+  }
+  smoothVals(sel) {
+    const S = this.state, chans = S.chan === 'all' ? CH : [S.chan], out = {};
+    for (const d of ['In', 'Out']) {
+      const end = !sel || sel === (d === 'In' ? S.keys[0] : S.keys[S.keys.length - 1]);
+      const list = sel ? chans.map((c) => sel.sm[c][d]) : [side()], type = list.every((v) => v.type === list[0].type) ? list[0].type : '', same = list.every((v) => v.amt === list[0].amt);
+      const put = (patch, tag) => {
+        const sm = { ...sel.sm }; chans.forEach((c) => { sm[c] = { ...sm[c], [d]: { ...sm[c][d], ...patch } }; });
+        this.save(S.keys.map((k) => (k === sel ? { ...k, sm } : k)), {}, tag);
+      };
+      out[d + 'Type'] = end ? '' : type; out[d + 'Blank'] = end ? 'なし' : '項目ごとに異なる'; out['no' + d] = end; out['no' + d + 'Amt'] = end || type === 'linear';
+      out[d + 'Amt'] = list[0].amt; out[d + 'Text'] = end || type === 'linear' ? '–' : same ? `${list[0].amt}%` : '混在';
+      out['set' + d + 'Type'] = (e) => { if (sel && e.target.value) put({ type: e.target.value }); };
+      out['set' + d + 'Amt'] = (e) => { if (sel) put({ amt: Number(e.target.value) }, 'amt' + d + sel.f); };
+    }
+    return out;
+  }
+  renderVals() {
+    const S = this.state, cam = this.cam(), pct = (f) => `${f / LAST * 100}%`, n1 = (v) => Math.round(v * 10) / 10;
+    const here = S.keys.findIndex((k) => k.f === S.frame), sel = S.keys.find((k) => k.f === S.sel), dist = len(sub(cam.pos, cam.tgt));
+    const num = (fn) => (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) fn(v); };
+    const axis = (name, prop, i) => ({ label: `${name} ${'XYZ'[i]}`, value: n1(cam[prop][i]), set: num((v) => { const p = [...cam[prop]]; p[i] = v; this.edit({ ...cam, [prop]: p }); }) });
+    return {
+      workRef: this.workRef, camRef: this.camRef, speedRef: this.speedRef,
+      frame: S.frame, secText: `${(S.frame / FPS).toFixed(2)}秒`, angle: Math.round(S.frame * 6) % 360,
+      status: S.exporting ? `書き出し中　${S.frame} / ${LAST}` : S.live ? '構図が変わりました（キー未登録）' : here >= 0 ? `キー${here + 1}の構図` : 'キーの間を補間中',
+      statusColor: S.live ? '#b93a08' : '#1f2428',
+      lens: Math.round(cam.lens), lensText: `${Math.round(cam.lens)} mm`, dist: n1(dist), distText: n1(dist).toFixed(1), roll: Math.round(cam.roll), rollText: `${Math.round(cam.roll)}°`,
+      setLens: num((v) => this.edit({ ...cam, lens: v })), setRoll: num((v) => this.edit({ ...cam, roll: v })),
+      setDist: num((v) => this.edit({ ...cam, pos: add(cam.tgt, unit(sub(cam.pos, cam.tgt)), v) })),
+      coords: [0, 1, 2].map((i) => axis('位置', 'pos', i)).concat([0, 1, 2].map((i) => axis('注視点', 'tgt', i))),
+      ...this.smoothVals(sel), chan: S.chan, setChan: (e) => this.setState({ chan: e.target.value }),
+      smTitle: sel ? `キー${S.keys.indexOf(sel) + 1}の滑らかさ` : 'キーの滑らかさ', speedLabel: `${CHN[S.chan === 'all' ? 'pos' : S.chan]}の速さ`,
+      noSel: !sel, noDel: !sel || S.keys.length < 3, noUndo: !S.hist.length,
+      overlay: S.overlay, toggleOverlay: () => this.setState({ overlay: !S.overlay }), auto: S.auto, toggleAuto: () => this.setState({ auto: !S.auto }),
+      quality: S.quality, setQuality: (e) => this.setState({ quality: e.target.value }),
+      playText: S.playing && !S.exporting ? '停止' : '再生', togglePlay: () => (S.playing ? this.stop() : this.run(S.frame >= LAST ? 0 : S.frame, false)),
+      exportText: S.exporting ? '書き出しを中止' : '確認動画を書き出す', exportVideo: () => (S.exporting ? this.stop() : this.run(0, true)),
+      setFrame: num((v) => this.go(v)),
+      prevKey: () => { const k = S.keys.filter((q) => q.f < S.frame).pop(); if (k) this.go(k.f); },
+      nextKey: () => { const k = S.keys.find((q) => q.f > S.frame); if (k) this.go(k.f); },
+      keyText: here >= 0 ? 'キーを更新' : 'キーを打つ', putKey: () => { if (S.playing) this.stop(); this.commit(cam); },
+      dupKey: () => {
+        if (!sel) return; let f = S.frame === sel.f ? sel.f + 15 : S.frame;
+        while (f <= LAST && S.keys.some((k) => k.f === f)) f++;
+        if (f <= LAST) this.save([...S.keys, { ...sel, f }], { sel: f, frame: f, live: null });
+      },
+      delKey: () => { if (sel && S.keys.length > 2) this.save(S.keys.filter((k) => k !== sel), { sel: -1, live: null }); },
+      undo: () => { const h = S.hist; if (h.length) { this.tag = null; this.setState({ keys: h[h.length - 1], hist: h.slice(0, -1), live: null }); } },
+      ticks: [0, 30, 60, 90, 120, 150, 180].map((f) => ({ left: pct(f), label: String(f), shift: f === LAST ? '-27px' : '5px' })),
+      playLeft: pct(S.frame), spanLeft: pct(S.keys[0].f), spanWidth: pct(S.keys[S.keys.length - 1].f - S.keys[0].f),
+      keyItems: S.keys.map((k, i) => ({
+        no: i + 1, left: pct(k.f), sel: k.f === S.sel, aria: `キー${i + 1}、フレーム${k.f}`, line: k.f === S.sel ? '#b93a08' : '#1d4ed8', fill: k.f === S.sel ? '#b93a08' : '#ffffff',
+        down: (e) => { e.stopPropagation(); this.grab(e, { key: k.f }); this.go(k.f); },
+        move: (e) => { if (this.drag && this.drag.key != null && Math.abs(e.clientX - this.drag.x) > 3) { e.stopPropagation(); const f = this.frameFrom(e); if (this.moveKey(this.drag.key, f)) this.drag.key = f; } },
+        pick: () => this.go(k.f),
+        key: (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); this.moveKey(k.f, k.f + d); } },
+      })),
+      scrubDown: (e) => { this.grab(e, { scrub: true }); this.go(this.frameFrom(e)); },
+      scrubMove: (e) => { if (this.drag && this.drag.scrub) this.go(this.frameFrom(e)); },
+      workDown: (e) => this.grab(e, { az: S.az, el: S.el }),
+      workMove: (e) => { const d = this.drag; if (d && d.az != null) this.setState({ az: d.az - (e.clientX - d.x) / d.w * 180, el: clamp(d.el + (e.clientY - d.y) / d.w * 140, 5, 85) }); },
+      camDown: (e) => { if (S.playing) this.stop(); this.grab(e, { cam }); },
+      camMove: (e) => {
+        const d = this.drag; if (!d || !d.cam) return;
+        const v = sub(d.cam.pos, d.cam.tgt), r = len(v), az = Math.atan2(v[1], v[0]) - (e.clientX - d.x) / d.w * 3, el = clamp(Math.asin(v[2] / r) + (e.clientY - d.y) / d.w * 2.4, 0.02, 1.45);
+        this.edit({ ...d.cam, pos: add(d.cam.tgt, [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)], r) });
+      },
+      dragEnd: () => { this.drag = null; this.tag = null; },
+    };
+  }
+}
+</script>
+</body>
+</html>
